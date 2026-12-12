@@ -1,0 +1,21 @@
+{
+  "name": "status.codin.gg",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Zero-dependency Git-governed status registry, multi-protocol probe engine, 28px SVG badge generator, and Atom 1.0 syndicator",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "test": "node --test",
+    "validate": "node src/cli.js validate",
+    "pr-report": "node src/cli.js pr-report",
+    "sync": "node src/cli.js sync",
+    "build": "node src/cli.js build"
+  },
+  "devDependencies": {
+    "neostandard": "^0.12.0"
+  }
+}

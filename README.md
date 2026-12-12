@@ -29,8 +29,8 @@ One JSON file per hostname inside `registry/`. Minimal manifests use sensible HT
 {
   "name": "finance.codin.gg",
   "description": "Zero-cost market data and interval aggregator",
-  "url": "[https://finance.codin.gg](https://finance.codin.gg)",
-  "issues": "[https://github.com/codin-gg/finance.codin.gg/issues](https://github.com/codin-gg/finance.codin.gg/issues)",
+  "url": "https://finance.codin.gg",
+  "issues": "https://github.com/codin-gg/finance.codin.gg/issues",
   "tags": ["codin.gg", "finance"]
 }
 ```
@@ -43,8 +43,8 @@ When `checks` is omitted, the engine runs a default `https` `GET` probe against 
 {
   "name": "stun.codin.gg",
   "description": "Public RFC 5389 STUN service for WebRTC NAT traversal",
-  "url": "[https://stun.codin.gg](https://stun.codin.gg)",
-  "issues": "[https://github.com/codin-gg/stun.codin.gg/issues](https://github.com/codin-gg/stun.codin.gg/issues)",
+  "url": "https://stun.codin.gg",
+  "issues": "https://github.com/codin-gg/stun.codin.gg/issues",
   "tags": ["codin.gg", "webrtc", "infra"],
   "checks": [
     {
@@ -57,7 +57,7 @@ When `checks` is omitted, the engine runs a default `https` `GET` probe against 
     {
       "id": "https-landing",
       "type": "https",
-      "url": "[https://stun.codin.gg](https://stun.codin.gg)",
+      "url": "https://stun.codin.gg",
       "method": "GET",
       "expectStatus": 200,
       "minTlsDays": 14,
@@ -96,8 +96,8 @@ Every `registry/<hostname>.json` produces deterministic static assets on each bu
 Monitored websites can declare ownership and discoverability in their HTML `<head>`:
 
 ```html
-<link rel="status" href="[https://status.codin.gg](https://status.codin.gg)">
-<link rel="alternate" type="application/atom+xml" title="Status Feed" href="[https://status.codin.gg/feed/example.com.xml](https://status.codin.gg/feed/example.com.xml)">
+<link rel="status" href="https://status.codin.gg">
+<link rel="alternate" type="application/atom+xml" title="Status Feed" href="https://status.codin.gg/feed/example.com.xml">
 ```
 
 During Pull Request checks, CI inspects the target site for `<link rel="status" href="https://status.codin.gg">` and includes the verification result in the automated PR review table.
