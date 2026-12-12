@@ -118,29 +118,29 @@ Pull Requests modifying `registry/*.json` trigger `ci.yml`, which:
 ## Milestones & Backlog
 
 ### Milestone 1 — Schema, SSRF Guard & Multi-Protocol Probes
-- [ ] `src/validate.js`: Strict manifest validation + DNS-resolved SSRF IP range blocker.
-- [ ] `src/probes.js`: Zero-dependency probes for `https`/`http` (including `node:tls` cert inspection), `stun` (UDP RFC 5389 20-byte binding request/response parser), `tcp` (plain + TLS), `wss`/`ws`, and `dns`, executed with bounded concurrency.
-- [ ] Seed dogfood manifests in `registry/`: `codin.gg.json`, `finance.codin.gg.json`, `stun.codin.gg.json`, `turn.codin.gg.json`.
-- [ ] `test/validate.test.js` & `test/probes.test.js`: Full unit + local ephemeral socket tests using `node:test` and `node:assert/strict`.
+- [x] `src/validate.js`: Strict manifest validation + DNS-resolved SSRF IP range blocker.
+- [x] `src/probes.js`: Zero-dependency probes for `https`/`http` (including `node:tls` cert inspection), `stun` (UDP RFC 5389 20-byte binding request/response parser), `tcp` (plain + TLS), `wss`/`ws`, and `dns`, executed with bounded concurrency.
+- [x] Seed dogfood manifests in `registry/`: `codin.gg.json`, `finance.codin.gg.json`, `stun.codin.gg.json`, `turn.codin.gg.json`.
+- [x] `test/validate.test.js` & `test/probes.test.js`: Full unit + local ephemeral socket tests using `node:test` and `node:assert/strict`.
 
 ### Milestone 2 — Self-Healing Rolling Telemetry & State Transitions
-- [ ] `src/telemetry.js`: Fetch existing `telemetry.json` from live Pages URL (graceful empty bootstrap on `404` or first deploy), append timestamped probe results, prune raw ticks > 7 days, compute 90-day daily buckets (`up`, `total`, `p50`, `p95`), and emit state-transition events (`DOWN`, `RECOVERED`, `DEGRADED`, `TLS_EXPIRING`) without repeating unchanged states.
-- [ ] `test/telemetry.test.js`: Deterministic clock tests covering cron jitter, missed intervals, flap detection, and 90-day pruning.
+- [x] `src/telemetry.js`: Fetch existing `telemetry.json` from live Pages URL (graceful empty bootstrap on `404` or first deploy), append timestamped probe results, prune raw ticks > 7 days, compute 90-day daily buckets (`up`, `total`, `p50`, `p95`), and emit state-transition events (`DOWN`, `RECOVERED`, `DEGRADED`, `TLS_EXPIRING`) without repeating unchanged states.
+- [x] `test/telemetry.test.js`: Deterministic clock tests covering cron jitter, missed intervals, flap detection, and 90-day pruning.
 
 ### Milestone 3 — 28px `for-the-badge` SVGs & Atom 1.0 Feeds
-- [ ] `src/badges.js`: Pixel-accurate `height="28"` flat-square uppercase SVGs matching Shields.io `style=for-the-badge` (`#555555` label block, `#44CC11` / `#DFB317` / `#E05D44` status block, crisp edges) for both `badge/<host>.svg` and `badge/<host>-spark.svg` (inline polyline/bar sparkline + latency).
-- [ ] `src/feeds.js`: Valid RFC 4287 Atom XML generator (`feed/<host>.xml` and `feed/all.xml`) linking incident entries to the host permalink and project `issues` URL.
-- [ ] `test/badges.test.js` & `test/feeds.test.js`: XML/SVG structure, escaping, and dimension assertions.
+- [x] `src/badges.js`: Pixel-accurate `height="28"` flat-square uppercase SVGs matching Shields.io `style=for-the-badge` (`#555555` label block, `#44CC11` / `#DFB317` / `#E05D44` status block, crisp edges) for both `badge/<host>.svg` and `badge/<host>-spark.svg` (inline polyline/bar sparkline + latency).
+- [x] `src/feeds.js`: Valid RFC 4287 Atom XML generator (`feed/<host>.xml` and `feed/all.xml`) linking incident entries to the host permalink and project `issues` URL.
+- [x] `test/badges.test.js` & `test/feeds.test.js`: XML/SVG structure, escaping, and dimension assertions.
 
 ### Milestone 4 — Static Site Compiler & Interactive PR Manifest Builder
-- [ ] Extract live visual branding tokens (colors, fonts, borders, spacing) via `curl` from `https://codin.gg` and `https://finance.codin.gg`.
-- [ ] `src/build.js` + `web/`: Static HTML/CSS/JS build outputting `www/` with `CNAME` (`status.codin.gg`), pinned `*.codin.gg` core services, instant search/tag filtering, inline 90-day SVG uptime strips, 7-day latency sparklines, badge Markdown copy buttons, Atom links, and issue tracker links.
-- [ ] Interactive **"Monitor via Pull Request"** builder form on the page: live-updates a validated `registry/<hostname>.json` preview, offers `COPY JSON`, and generates a 1-click `SUBMIT VIA PULL REQUEST ->` link pointing to `https://github.com/codin-gg/status.codin.gg/new/main?filename=registry/<hostname>.json&value=<encoded>&message=adds%20<hostname>`.
+- [x] Extract live visual branding tokens (colors, fonts, borders, spacing) via `curl` from `https://codin.gg` and `https://finance.codin.gg`.
+- [x] `src/build.js` + `web/`: Static HTML/CSS/JS build outputting `www/` with `CNAME` (`status.codin.gg`), pinned `*.codin.gg` core services, instant search/tag filtering, inline 90-day SVG uptime strips, 7-day latency sparklines, badge Markdown copy buttons, Atom links, and issue tracker links.
+- [x] Interactive **"Monitor via Pull Request"** builder form on the page: live-updates a validated `registry/<hostname>.json` preview, offers `COPY JSON`, and generates a 1-click `SUBMIT VIA PULL REQUEST ->` link pointing to `https://github.com/codin-gg/status.codin.gg/new/main?filename=registry/<hostname>.json&value=<encoded>&message=adds%20<hostname>`.
 
 ### Milestone 5 — GitHub Actions Workflows (`ci.yml`, `cron.yml`, `cd.yml`)
-- [ ] `.github/workflows/ci.yml`: Lint, test, validate changed `registry/*.json` manifests, run live diagnostic probe + `<link rel="status">` discovery, and post/update a structured Markdown summary comment on the PR (plus `$GITHUB_STEP_SUMMARY`).
-- [ ] `.github/workflows/cron.yml`: Scheduled every 15 minutes (`4,19,34,49 * * * *`) + `workflow_dispatch`.
-- [ ] `.github/workflows/cd.yml`: Modelled on `finance.codin.gg`'s `workflow_run` pattern (`['CI / PR Checks', 'Cron']` on `main`), restores warm fallback cache, fetches live `https://status.codin.gg/api/telemetry.json`, runs probes, saves cache, builds `www/`, and deploys via `actions/upload-pages-artifact` + `actions/deploy-pages`.
+- [x] `.github/workflows/ci.yml`: Lint, test, validate changed `registry/*.json` manifests, run live diagnostic probe + `<link rel="status">` discovery, and post/update a structured Markdown summary comment on the PR (plus `$GITHUB_STEP_SUMMARY`).
+- [x] `.github/workflows/cron.yml`: Scheduled every 15 minutes (`4,19,34,49 * * * *`) + `workflow_dispatch`.
+- [x] `.github/workflows/cd.yml`: Modelled on `finance.codin.gg`'s `workflow_run` pattern (`['CI / PR Checks', 'Cron']` on `main`), restores warm fallback cache, fetches live `https://status.codin.gg/api/telemetry.json`, runs probes, saves cache, builds `www/`, and deploys via `actions/upload-pages-artifact` + `actions/deploy-pages`.
 
 ### Backlog (Future)
 - [ ] Scheduled maintenance windows inside `registry/<hostname>.json` to mute expected downtime transitions.
