@@ -1,0 +1,7 @@
+{
+  "name": "finance.codin.gg",
+  "description": "Zero-cost cryptocurrency market data and interval aggregator",
+  "url": "https://finance.codin.gg",
+  "issues": "https://github.com/codin-gg/finance.codin.gg/issues",
+  "tags": ["codin.gg", "finance", "api"]
+}

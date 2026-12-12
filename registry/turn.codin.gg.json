@@ -1,0 +1,23 @@
+{
+  "name": "turn.codin.gg",
+  "description": "WebRTC TURN/STUN media relay and traversal endpoint",
+  "url": "https://codin.gg",
+  "issues": "https://github.com/codin-gg/status.codin.gg/issues",
+  "tags": ["codin.gg", "webrtc", "turn", "infra"],
+  "checks": [
+    {
+      "id": "stun-udp",
+      "type": "stun",
+      "host": "turn.codin.gg",
+      "port": 3478,
+      "timeout": 3000
+    },
+    {
+      "id": "turn-tcp",
+      "type": "tcp",
+      "host": "turn.codin.gg",
+      "port": 3478,
+      "timeout": 3000
+    }
+  ]
+}

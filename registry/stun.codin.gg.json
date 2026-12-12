@@ -1,0 +1,16 @@
+{
+  "name": "stun.codin.gg",
+  "description": "Public RFC 5389 STUN service for WebRTC NAT traversal",
+  "url": "https://codin.gg",
+  "issues": "https://github.com/codin-gg/status.codin.gg/issues",
+  "tags": ["codin.gg", "webrtc", "stun", "infra"],
+  "checks": [
+    {
+      "id": "stun-udp",
+      "type": "stun",
+      "host": "stun.codin.gg",
+      "port": 3478,
+      "timeout": 3000
+    }
+  ]
+}
