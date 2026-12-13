@@ -200,6 +200,99 @@ function initPrBuilder () {
   render()
 }
 
+function computeSparkPoints (ticks) {
+  const list = Array.isArray(ticks) ? ticks : []
+  const valid = list.map(t => t?.[2]).filter(v => typeof v === 'number' && v >= 0)
+  if (list.length < 2 || valid.length === 0) return '0.0,14.0 360.0,14.0'
+  const min = Math.min(...valid)
+  const max = Math.max(...valid)
+  const span = Math.max(1, max - min)
+  return list.map((t, idx) => {
+    const x = (idx / (list.length - 1)) * 360
+    const val = typeof t[2] === 'number' ? t[2] : max
+    const norm = max === min ? 0.5 : (val - min) / span
+    const y = 24 - norm * 20
+    return `${x.toFixed(1)},${y.toFixed(1)}`
+  }).join(' ')
+}
+
+async function initLiveTelemetry () {
+  if (typeof fetch !== 'function') return
+  const banner = document.querySelector('.banner')
+  if (!banner) return
+
+  try {
+    const bucket = Math.floor(Date.now() / 60000)
+    const res = await fetch(`/api/telemetry.json?t=${bucket}`, {
+      cache: 'no-cache',
+      headers: { Accept: 'application/json' }
+    })
+    if (!res.ok) return
+    const telemetry = await res.json()
+    if (!telemetry || typeof telemetry.hosts !== 'object' || !telemetry.updatedAt) return
+
+    const currentTs = banner.dataset.updatedAt ? Date.parse(banner.dataset.updatedAt) : 0
+    const nextTs = Date.parse(telemetry.updatedAt)
+    if (!Number.isFinite(nextTs) || (Number.isFinite(currentTs) && nextTs <= currentTs)) return
+
+    const cards = [...document.querySelectorAll('.service-card')]
+    const statuses = []
+
+    for (const card of cards) {
+      const host = card.dataset.host
+      const hostState = host ? telemetry.hosts[host] : null
+      const status = hostState?.status || 'unknown'
+      statuses.push(status)
+
+      const pill = card.querySelector('.status-pill')
+      if (pill) {
+        pill.dataset.status = status
+        pill.textContent = status === 'unknown' ? 'PENDING' : status.toUpperCase()
+      }
+
+      const latencyText = typeof hostState?.latencyMs === 'number' ? `${Math.round(hostState.latencyMs)} ms` : '— ms'
+      const uptimeText = typeof hostState?.uptimePct === 'number' ? `${hostState.uptimePct}%` : '—%'
+
+      const latChip = card.querySelector('[data-metric="latency"]')
+      if (latChip) latChip.textContent = latencyText
+      const upChip = card.querySelector('[data-metric="uptime"]')
+      if (upChip) upChip.textContent = `90D ${uptimeText}`
+      const tlsChip = card.querySelector('[data-metric="tls"]')
+      if (tlsChip && typeof hostState?.tlsDaysRemaining === 'number') {
+        tlsChip.textContent = `TLS ${hostState.tlsDaysRemaining}D`
+      }
+
+      const chartUp = card.querySelector('[data-chart-uptime]')
+      if (chartUp) chartUp.textContent = uptimeText
+      const chartLat = card.querySelector('[data-chart-latency]')
+      if (chartLat) chartLat.textContent = latencyText
+
+      const polyline = card.querySelector('.chart-svg polyline')
+      if (polyline && Array.isArray(hostState?.ticks)) {
+        polyline.setAttribute('points', computeSparkPoints(hostState.ticks))
+      }
+    }
+
+    const anyDown = statuses.includes('down')
+    const anyDegraded = statuses.includes('degraded')
+    const allUnknown = statuses.length > 0 && statuses.every(s => s === 'unknown')
+    const bannerState = anyDown ? 'down' : (anyDegraded ? 'degraded' : (allUnknown ? 'unknown' : 'up'))
+    const bannerText = anyDown
+      ? 'SERVICE OUTAGE DETECTED'
+      : (anyDegraded ? 'PARTIAL SYSTEM DEGRADATION' : (allUnknown ? 'AWAITING INITIAL TELEMETRY PROBE' : 'ALL SYSTEMS OPERATIONAL'))
+
+    banner.dataset.state = bannerState
+    banner.dataset.updatedAt = telemetry.updatedAt
+    const bannerTextEl = banner.querySelector('[data-banner-text]')
+    if (bannerTextEl) bannerTextEl.textContent = bannerText
+    const lastProbeEl = banner.querySelector('[data-last-probe]')
+    if (lastProbeEl) {
+      lastProbeEl.textContent = `LAST PROBE: ${telemetry.updatedAt.replace('T', ' ').replace('.000Z', ' UTC')}`
+    }
+  } catch {}
+}
+
 initFilters()
 initCopyButtons()
 initPrBuilder()
+initLiveTelemetry()

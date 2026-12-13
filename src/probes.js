@@ -74,8 +74,13 @@ async function probeHttp (check, options = {}) {
     const res = await fetchFn(check.url, {
       method: check.method ?? 'GET',
       redirect: 'follow',
+      cache: 'no-store',
       signal: AbortSignal.timeout(timeout),
-      headers: { 'user-agent': USER_AGENT }
+      headers: {
+        'user-agent': USER_AGENT,
+        'cache-control': 'no-cache, no-store, max-age=0',
+        pragma: 'no-cache'
+      }
     })
     const latencyMs = Math.round(performance.now() - start)
     const contentType = res.headers?.get?.('content-type') || ''
