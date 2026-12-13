@@ -15,6 +15,152 @@ function isValidTelemetry (obj) {
   return Boolean(obj && typeof obj === 'object' && obj.hosts && typeof obj.hosts === 'object' && !Array.isArray(obj.hosts))
 }
 
+function parseIsoMs (iso) {
+  if (typeof iso !== 'string' || !iso) return -1
+  const ms = Date.parse(iso)
+  return Number.isFinite(ms) ? ms : -1
+}
+
+function latestHostTickSec (hostState) {
+  if (!Array.isArray(hostState?.ticks) || hostState.ticks.length === 0) return -1
+  let max = -1
+  for (const tick of hostState.ticks) {
+    if (Array.isArray(tick) && typeof tick[0] === 'number' && Number.isFinite(tick[0]) && tick[0] > max) {
+      max = tick[0]
+    }
+  }
+  return max
+}
+
+function snapshotFreshnessMs (state) {
+  let maxMs = parseIsoMs(state?.updatedAt)
+  for (const hostState of Object.values(state?.hosts || {})) {
+    const tickSec = latestHostTickSec(hostState)
+    if (tickSec >= 0 && tickSec * 1000 > maxMs) {
+      maxMs = tickSec * 1000
+    }
+  }
+  return maxMs
+}
+
+function mergeHostTelemetry (primaryHost, secondaryHost) {
+  const primaryTick = latestHostTickSec(primaryHost)
+  const secondaryTick = latestHostTickSec(secondaryHost)
+  const fresherHost = secondaryTick > primaryTick ? secondaryHost : primaryHost
+  const olderHost = fresherHost === primaryHost ? secondaryHost : primaryHost
+
+  const tickMap = new Map()
+  for (const src of [olderHost?.ticks, fresherHost?.ticks]) {
+    if (!Array.isArray(src)) continue
+    for (const tick of src) {
+      if (Array.isArray(tick) && typeof tick[0] === 'number' && Number.isFinite(tick[0])) {
+        tickMap.set(tick[0], tick)
+      }
+    }
+  }
+  const ticks = [...tickMap.values()].sort((a, b) => a[0] - b[0])
+
+  const dayMap = new Map()
+  for (const src of [olderHost?.days, fresherHost?.days]) {
+    if (!Array.isArray(src)) continue
+    for (const entry of src) {
+      if (!Array.isArray(entry) || typeof entry[0] !== 'string') continue
+      const existing = dayMap.get(entry[0])
+      if (!existing || (entry[1] ?? 0) >= (existing[1] ?? 0)) {
+        dayMap.set(entry[0], entry)
+      }
+    }
+  }
+
+  const ticksByDay = new Map()
+  for (const tick of ticks) {
+    const dayKey = new Date(tick[0] * 1000).toISOString().slice(0, 10)
+    if (!ticksByDay.has(dayKey)) ticksByDay.set(dayKey, [])
+    ticksByDay.get(dayKey).push(tick)
+  }
+  for (const [dayKey, dayTicks] of ticksByDay.entries()) {
+    const existing = dayMap.get(dayKey)
+    if (!existing || dayTicks.length > (existing[1] ?? 0)) {
+      const latencies = dayTicks.map(t => t[2]).filter(v => typeof v === 'number')
+      dayMap.set(dayKey, [
+        dayKey,
+        dayTicks.length,
+        dayTicks.filter(t => t[1] === 1).length,
+        percentile(latencies, 50),
+        percentile(latencies, 95)
+      ])
+    }
+  }
+  const days = [...dayMap.values()].sort((a, b) => a[0].localeCompare(b[0]))
+
+  const incidentMap = new Map()
+  for (const src of [fresherHost?.incidents, olderHost?.incidents]) {
+    if (!Array.isArray(src)) continue
+    for (const inc of src) {
+      if (!inc || typeof inc !== 'object') continue
+      const key = inc.id || `${inc.host || ''}-${inc.at || ''}-${inc.to || ''}`
+      if (!incidentMap.has(key)) {
+        incidentMap.set(key, inc)
+      }
+    }
+  }
+  const incidents = [...incidentMap.values()]
+    .sort((a, b) => parseIsoMs(b.at) - parseIsoMs(a.at))
+    .slice(0, MAX_INCIDENTS)
+
+  const merged = {
+    ...olderHost,
+    ...fresherHost,
+    ticks,
+    days,
+    incidents
+  }
+  if ('uptimePct' in fresherHost || 'uptimePct' in olderHost) {
+    merged.uptimePct = computeUptimePct(days) ?? fresherHost.uptimePct ?? olderHost.uptimePct ?? null
+  }
+  return merged
+}
+
+export function mergeTelemetryStates (liveState, localState) {
+  const liveValid = isValidTelemetry(liveState)
+  const localValid = isValidTelemetry(localState)
+  if (!liveValid && !localValid) return createEmptyTelemetry()
+  if (!liveValid) return localState
+  if (!localValid) return liveState
+
+  const liveFreshness = snapshotFreshnessMs(liveState)
+  const localFreshness = snapshotFreshnessMs(localState)
+  const primary = localFreshness > liveFreshness ? localState : liveState
+  const secondary = primary === localState ? liveState : localState
+  const maxFreshness = Math.max(liveFreshness, localFreshness)
+
+  const liveUpdatedMs = parseIsoMs(liveState.updatedAt)
+  const localUpdatedMs = parseIsoMs(localState.updatedAt)
+  let updatedAt = primary.updatedAt ?? secondary.updatedAt ?? null
+  if (maxFreshness > Math.max(liveUpdatedMs, localUpdatedMs) && maxFreshness >= 0) {
+    updatedAt = new Date(maxFreshness).toISOString()
+  } else if (liveUpdatedMs >= 0 || localUpdatedMs >= 0) {
+    updatedAt = localUpdatedMs > liveUpdatedMs ? localState.updatedAt : liveState.updatedAt
+  }
+
+  const allHosts = new Set([
+    ...Object.keys(secondary.hosts),
+    ...Object.keys(primary.hosts)
+  ])
+  const hosts = {}
+  for (const host of allHosts) {
+    const pHost = primary.hosts[host]
+    const sHost = secondary.hosts[host]
+    hosts[host] = (pHost && sHost) ? mergeHostTelemetry(pHost, sHost) : (pHost || sHost)
+  }
+
+  return {
+    version: primary.version ?? secondary.version ?? 1,
+    updatedAt,
+    hosts
+  }
+}
+
 async function readLocalTelemetry (filePath) {
   if (!filePath) return null
   try {
@@ -28,14 +174,22 @@ async function readLocalTelemetry (filePath) {
 export async function loadPreviousTelemetry ({
   liveUrl = DEFAULT_LIVE_TELEMETRY_URL,
   localFallbackPath = null,
-  fetch: fetchFn = globalThis.fetch
+  fetch: fetchFn = globalThis.fetch,
+  nowMs = Date.now()
 } = {}) {
   let liveState = null
   if (liveUrl && typeof fetchFn === 'function') {
     try {
-      const res = await fetchFn(liveUrl, {
-        headers: { accept: 'application/json' },
-        signal: AbortSignal.timeout(5000)
+      const url = new URL(liveUrl)
+      url.searchParams.set('t', String(nowMs))
+      const res = await fetchFn(url.toString(), {
+        cache: 'no-store',
+        headers: {
+          'Cache-Control': 'no-cache, no-store, max-age=0',
+          Pragma: 'no-cache',
+          Accept: 'application/json'
+        },
+        signal: AbortSignal.timeout(10000)
       })
       if (res.ok) {
         const parsed = await res.json()
@@ -46,9 +200,7 @@ export async function loadPreviousTelemetry ({
 
   const localState = await readLocalTelemetry(localFallbackPath)
   if (liveState && localState) {
-    const liveTs = liveState.updatedAt ? Date.parse(liveState.updatedAt) : 0
-    const localTs = localState.updatedAt ? Date.parse(localState.updatedAt) : 0
-    return localTs > liveTs ? localState : liveState
+    return mergeTelemetryStates(liveState, localState)
   }
   return liveState || localState || createEmptyTelemetry()
 }
@@ -165,7 +317,7 @@ export function updateTelemetry (prevState, probeRuns, nowMs = Date.now()) {
     const stateCode = STATE_CODE[evalResult.status]
 
     const prevTicks = Array.isArray(prev?.ticks) ? prev.ticks : []
-    const ticks = prevTicks.filter(t => Array.isArray(t) && t[0] >= tickCutoff && t[0] <= nowSec)
+    const ticks = prevTicks.filter(t => Array.isArray(t) && t[0] >= tickCutoff && t[0] < nowSec)
     ticks.push([nowSec, stateCode, evalResult.latencyMs])
 
     const days = updateDailyBuckets(prev?.days, ticks, nowSec, stateCode, evalResult.latencyMs)

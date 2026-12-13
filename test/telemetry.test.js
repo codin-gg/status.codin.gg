@@ -52,6 +52,148 @@ test('loadPreviousTelemetry handles 404 bootstrap, network failure, and newer fa
   assert.equal(fromNewerFallback.updatedAt, '2026-12-12T12:15:00.000Z')
 })
 
+test('loadPreviousTelemetry sends cache-busting query/headers and preserves newer local ticks over stale CDN response', async t => {
+  const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'status-telemetry-cdn-'))
+  t.after(() => rm(tmpDir, { recursive: true, force: true }))
+  const fallbackPath = path.join(tmpDir, 'telemetry.json')
+
+  const t1 = Math.floor(Date.parse('2026-12-13T11:45:00.000Z') / 1000)
+  const t2 = Math.floor(Date.parse('2026-12-13T12:00:00.000Z') / 1000)
+  const t3 = Math.floor(Date.parse('2026-12-13T12:15:00.000Z') / 1000)
+  const fetchNowMs = Date.parse('2026-12-13T12:30:00.000Z')
+
+  const staleCdnPayload = {
+    version: 1,
+    updatedAt: '2026-12-13T12:00:00.000Z',
+    hosts: {
+      'codin.gg': {
+        status: 'down',
+        latencyMs: 120,
+        uptimePct: 50,
+        ticks: [
+          [t1, 1, 28],
+          [t2, 0, 120]
+        ],
+        days: [
+          ['2026-12-12', 96, 96, 25, 45],
+          ['2026-12-13', 2, 1, 28, 120]
+        ],
+        incidents: [
+          {
+            id: `codin.gg-${t2}-down`,
+            host: 'codin.gg',
+            from: 'up',
+            to: 'down',
+            at: '2026-12-13T12:00:00.000Z',
+            summary: 'codin.gg is DOWN'
+          }
+        ]
+      }
+    }
+  }
+
+  const fresherLocalCache = {
+    version: 1,
+    updatedAt: '2026-12-13T12:15:00.000Z',
+    hosts: {
+      'codin.gg': {
+        status: 'up',
+        latencyMs: 31,
+        uptimePct: 66.67,
+        ticks: [
+          [t2, 0, 120],
+          [t3, 1, 31]
+        ],
+        days: [
+          ['2026-12-13', 3, 2, 31, 120]
+        ],
+        incidents: [
+          {
+            id: `codin.gg-${t3}-up`,
+            host: 'codin.gg',
+            from: 'down',
+            to: 'up',
+            at: '2026-12-13T12:15:00.000Z',
+            summary: 'codin.gg recovered to operational (DOWN -> UP)'
+          },
+          {
+            id: `codin.gg-${t2}-down`,
+            host: 'codin.gg',
+            from: 'up',
+            to: 'down',
+            at: '2026-12-13T12:00:00.000Z',
+            summary: 'codin.gg is DOWN'
+          }
+        ]
+      }
+    }
+  }
+  await writeFile(fallbackPath, JSON.stringify(fresherLocalCache), 'utf8')
+
+  let capturedUrl = null
+  let capturedInit = null
+  const merged = await loadPreviousTelemetry({
+    liveUrl: 'https://status.codin.gg/api/telemetry.json',
+    localFallbackPath: fallbackPath,
+    nowMs: fetchNowMs,
+    fetch: async (url, init) => {
+      capturedUrl = url
+      capturedInit = init
+      return new Response(JSON.stringify(staleCdnPayload), { status: 200 })
+    }
+  })
+
+  assert.ok(capturedUrl)
+  const parsedReqUrl = new URL(capturedUrl)
+  assert.equal(parsedReqUrl.origin + parsedReqUrl.pathname, 'https://status.codin.gg/api/telemetry.json')
+  assert.equal(parsedReqUrl.searchParams.get('t'), String(fetchNowMs))
+  assert.equal(capturedInit.headers['Cache-Control'], 'no-cache, no-store, max-age=0')
+  assert.equal(capturedInit.headers.Pragma, 'no-cache')
+  assert.equal(capturedInit.headers.Accept, 'application/json')
+  assert.ok(capturedInit.signal instanceof AbortSignal)
+
+  assert.equal(merged.updatedAt, '2026-12-13T12:15:00.000Z')
+  const hostState = merged.hosts['codin.gg']
+  assert.equal(hostState.status, 'up')
+  assert.equal(hostState.latencyMs, 31)
+  assert.deepEqual(hostState.ticks, [
+    [t1, 1, 28],
+    [t2, 0, 120],
+    [t3, 1, 31]
+  ])
+  assert.deepEqual(hostState.days, [
+    ['2026-12-12', 96, 96, 25, 45],
+    ['2026-12-13', 3, 2, 31, 120]
+  ])
+  assert.equal(hostState.incidents.length, 2)
+  assert.equal(hostState.incidents[0].id, `codin.gg-${t3}-up`)
+  assert.equal(hostState.incidents[1].id, `codin.gg-${t2}-down`)
+
+  // Also preserves newer local tick even if local updatedAt matched stale CDN updatedAt
+  const skewLocal = {
+    version: 1,
+    updatedAt: '2026-12-13T12:00:00.000Z',
+    hosts: {
+      'codin.gg': {
+        status: 'up',
+        latencyMs: 29,
+        ticks: [[t3, 1, 29]],
+        days: [],
+        incidents: []
+      }
+    }
+  }
+  await writeFile(fallbackPath, JSON.stringify(skewLocal), 'utf8')
+  const mergedOnTickSkew = await loadPreviousTelemetry({
+    liveUrl: 'https://status.codin.gg/api/telemetry.json',
+    localFallbackPath: fallbackPath,
+    fetch: async () => new Response(JSON.stringify(staleCdnPayload), { status: 200 })
+  })
+  assert.equal(mergedOnTickSkew.updatedAt, '2026-12-13T12:15:00.000Z')
+  assert.equal(mergedOnTickSkew.hosts['codin.gg'].status, 'up')
+  assert.deepEqual(mergedOnTickSkew.hosts['codin.gg'].ticks.at(-1), [t3, 1, 29])
+})
+
 test('percentile computes accurate p50 and p95 latency values', () => {
   const samples = Array.from({ length: 100 }, (_, i) => i + 1)
   assert.equal(percentile(samples, 50), 50)

@@ -18,8 +18,13 @@ async function detectUrlBacklink (url, checks, fetchFn = globalThis.fetch) {
     const res = await fetchFn(url, {
       method: 'GET',
       redirect: 'follow',
+      cache: 'no-store',
       signal: AbortSignal.timeout(5000),
-      headers: { 'user-agent': USER_AGENT }
+      headers: {
+        'user-agent': USER_AGENT,
+        'cache-control': 'no-cache, no-store, max-age=0',
+        pragma: 'no-cache'
+      }
     })
     if (!res.ok) return false
     const html = (await res.text()).slice(0, 262144)
@@ -125,7 +130,8 @@ export async function runSync (options = {}) {
   const prev = await loadPreviousTelemetry({
     liveUrl,
     localFallbackPath: telemetryPath,
-    fetch: options.fetch
+    fetch: options.fetch,
+    nowMs: options.nowMs
   })
   const probeRuns = await runPool(
     manifests.map(manifest => async () => ({
