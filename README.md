@@ -140,7 +140,7 @@ Pull Requests modifying `registry/*.json` trigger `ci.yml`, which:
 ### Milestone 5 — GitHub Actions Workflows (`ci.yml`, `cron.yml`, `cd.yml`)
 - [x] `.github/workflows/ci.yml`: Lint, test, validate changed `registry/*.json` manifests, run live diagnostic probe + `<link rel="status">` discovery, and post/update a structured Markdown summary comment on the PR (plus `$GITHUB_STEP_SUMMARY`).
 - [x] `.github/workflows/cron.yml`: Scheduled every 15 minutes (`4,19,34,49 * * * *`) + `workflow_dispatch`.
-- [x] `.github/workflows/cd.yml`: Modelled on `finance.codin.gg`'s `workflow_run` pattern (`['CI / PR Checks', 'Cron']` on `main`), restores warm fallback cache, fetches live `https://status.codin.gg/api/telemetry.json`, runs probes, saves cache, builds `www/`, and deploys via `actions/upload-pages-artifact` + `actions/deploy-pages`.
+- [x] `.github/workflows/cd.yml`: Modelled on `finance.codin.gg`'s `workflow_run` pattern (`['ci', 'cron']` on `main`), restores warm fallback cache, fetches live `https://status.codin.gg/api/telemetry.json`, runs probes, saves cache, builds `www/`, and deploys via `actions/upload-pages-artifact` + `actions/deploy-pages`.
 
 ### Backlog (Future)
 - [ ] Scheduled maintenance windows inside `registry/<hostname>.json` to mute expected downtime transitions.
