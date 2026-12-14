@@ -46,15 +46,15 @@ test('runCli executes validate, pr-report with PR_REPORT_PATH, sync, and build e
   const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'status-cli-e2e-'))
   t.after(() => rm(tmpDir, { recursive: true, force: true }))
 
-  const regDir = path.join(tmpDir, 'registry')
-  const outDir = path.join(tmpDir, 'www')
+  const targetsDir = path.join(tmpDir, 'targets')
+  const outDir = path.join(tmpDir, 'dist')
   const telemetryPath = path.join(tmpDir, 'data', 'telemetry.json')
   const reportPath = path.join(tmpDir, 'report.md')
   await writeFile(path.join(tmpDir, 'dummy'), '')
 
   const { mkdir } = await import('node:fs/promises')
-  await mkdir(regDir, { recursive: true })
-  const manifestPath = path.join(regDir, 'app.codin.gg.json')
+  await mkdir(targetsDir, { recursive: true })
+  const manifestPath = path.join(targetsDir, 'app.codin.gg.json')
   await writeFile(manifestPath, JSON.stringify({
     name: 'app.codin.gg',
     description: 'App service',
@@ -64,7 +64,7 @@ test('runCli executes validate, pr-report with PR_REPORT_PATH, sync, and build e
 
   const logs = []
   const mockOpts = {
-    registryDir: regDir,
+    targetsDir,
     telemetryPath,
     outDir,
     reportPath,

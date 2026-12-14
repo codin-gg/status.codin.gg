@@ -4,7 +4,7 @@ import { renderSparkBadge, renderStatusBadge } from './badges.js'
 import { DEFAULT_BASE_URL, renderGlobalFeed, renderHostFeed } from './feeds.js'
 import { renderDashboardHtml } from './render.js'
 import { createEmptyTelemetry } from './telemetry.js'
-import { loadRegistry } from './validate.js'
+import { loadTargets } from './validate.js'
 
 const ROOT_DIR = path.resolve(import.meta.dirname, '..')
 
@@ -17,18 +17,38 @@ async function loadTelemetrySnapshot (telemetryPath) {
   }
 }
 
+async function copyOptionalAsset (src, dest) {
+  try {
+    await copyFile(src, dest)
+  } catch (err) {
+    if (err?.code !== 'ENOENT') throw err
+  }
+}
+
 export async function buildSite ({
-  registryDir = path.join(ROOT_DIR, 'registry'),
-  webDir = path.join(ROOT_DIR, 'web'),
+  targetsDir,
+  registryDir,
+  publicDir,
+  webDir,
   telemetryPath = path.join(ROOT_DIR, 'data', 'telemetry.json'),
   telemetry: inlineTelemetry = null,
-  outDir = path.join(ROOT_DIR, 'www'),
-  cname = 'status.codin.gg',
+  outDir = path.join(ROOT_DIR, 'dist'),
+  cname = null,
   baseUrl = DEFAULT_BASE_URL,
   resolveDns = false
 } = {}) {
-  const manifests = await loadRegistry(registryDir, { resolveDns })
+  const resolvedTargetsDir = targetsDir || registryDir || path.join(ROOT_DIR, 'targets')
+  const resolvedPublicDir = publicDir || webDir || path.join(ROOT_DIR, 'public')
+  const manifests = await loadTargets(resolvedTargetsDir, { resolveDns })
   const telemetry = inlineTelemetry || await loadTelemetrySnapshot(telemetryPath)
+
+  let cnameValue = cname ? `${cname.trim()}\n` : 'status.codin.gg\n'
+  if (!cname) {
+    try {
+      const publicCname = (await readFile(path.join(resolvedPublicDir, 'CNAME'), 'utf8')).trim()
+      if (publicCname) cnameValue = `${publicCname}\n`
+    } catch {}
+  }
 
   const badgeDir = path.join(outDir, 'badge')
   const feedDir = path.join(outDir, 'feed')
@@ -40,9 +60,12 @@ export async function buildSite ({
   ])
 
   await Promise.all([
-    writeFile(path.join(outDir, 'CNAME'), `${cname}\n`, 'utf8'),
-    copyFile(path.join(webDir, 'style.css'), path.join(outDir, 'style.css')),
-    copyFile(path.join(webDir, 'app.js'), path.join(outDir, 'app.js')),
+    writeFile(path.join(outDir, '.nojekyll'), '', 'utf8'),
+    writeFile(path.join(outDir, 'CNAME'), cnameValue, 'utf8'),
+    copyFile(path.join(resolvedPublicDir, 'style.css'), path.join(outDir, 'style.css')),
+    copyFile(path.join(resolvedPublicDir, 'app.js'), path.join(outDir, 'app.js')),
+    copyOptionalAsset(path.join(resolvedPublicDir, 'favicon.svg'), path.join(outDir, 'favicon.svg')),
+    copyOptionalAsset(path.join(resolvedPublicDir, 'favicon-32x32.png'), path.join(outDir, 'favicon-32x32.png')),
     writeFile(path.join(outDir, 'index.html'), renderDashboardHtml(manifests, telemetry, { baseUrl }), 'utf8'),
     writeFile(path.join(feedDir, 'all.xml'), renderGlobalFeed(manifests, telemetry, baseUrl), 'utf8'),
     writeFile(path.join(apiDir, 'telemetry.json'), `${JSON.stringify(telemetry)}\n`, 'utf8')

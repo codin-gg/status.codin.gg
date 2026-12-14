@@ -2,6 +2,21 @@ const REPO_NEW_URL = 'https://github.com/codin-gg/status.codin.gg/new/main'
 const HOST_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/
 const BLOCKED_HOSTS = ['.localhost', '.local', '.internal']
 
+function el (tag, props = {}, children = []) {
+  const node = document.createElement(tag)
+  for (const [key, value] of Object.entries(props)) {
+    if (value === undefined || value === null) continue
+    if (key === 'className') node.className = value
+    else if (key === 'textContent') node.textContent = value
+    else node.setAttribute(key, String(value))
+  }
+  for (const child of children) {
+    if (!child) continue
+    node.appendChild(typeof child === 'string' ? document.createTextNode(child) : child)
+  }
+  return node
+}
+
 function isValidHost (host) {
   if (!host || host.length > 253 || !HOST_RE.test(host)) return false
   if (host === 'localhost' || BLOCKED_HOSTS.some(s => host.endsWith(s))) return false
@@ -41,6 +56,14 @@ function initFilters () {
       applyFilter()
     })
   }
+
+  document.addEventListener('keydown', ev => {
+    const tag = document.activeElement?.tagName
+    if (ev.key === '/' && tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+      ev.preventDefault()
+      searchInput?.focus()
+    }
+  })
 }
 
 function initCopyButtons () {
@@ -55,45 +78,62 @@ function initCopyButtons () {
     try {
       await navigator.clipboard.writeText(text)
       const prev = btn.textContent
-      btn.textContent = 'COPIED'
+      btn.textContent = 'Copied'
       setTimeout(() => { btn.textContent = prev }, 1400)
     } catch {}
   })
 }
 
 function createCheckRow (idx, onChange) {
-  const row = document.createElement('div')
-  row.className = 'check-item'
-  row.innerHTML = [
-    '<div class="check-item-head">',
-    `  <span>CHECK #${idx + 1}</span>`,
-    '  <button type="button" class="btn" data-remove-check>REMOVE</button>',
-    '</div>',
-    '<div class="field-row">',
-    '  <div class="field"><label>Protocol</label>',
-    '    <select class="field-select" data-check-field="type">',
-    '      <option value="https">HTTPS</option>',
-    '      <option value="stun">STUN (UDP)</option>',
-    '      <option value="tcp">TCP</option>',
-    '      <option value="wss">WSS</option>',
-    '      <option value="dns">DNS</option>',
-    '    </select>',
-    '  </div>',
-    '  <div class="field"><label>Check ID</label>',
-    `    <input class="field-input" data-check-field="id" value="check-${idx + 1}">`,
-    '  </div>',
-    '</div>',
-    '<div class="field-row">',
-    '  <div class="field"><label>Target URL or Host</label>',
-    '    <input class="field-input" data-check-field="target" placeholder="https://api.example.com/health">',
-    '  </div>',
-    '  <div class="field"><label>Port / Record / Timeout (ms)</label>',
-    '    <input class="field-input" data-check-field="extra" placeholder="3478 or TXT or 5000">',
-    '  </div>',
-    '</div>'
-  ].join('\n')
+  const removeBtn = el('button', {
+    type: 'button',
+    className: 'action-btn',
+    'data-remove-check': 'true',
+    textContent: 'Remove'
+  })
 
-  row.querySelector('[data-remove-check]').addEventListener('click', () => {
+  const protocolSelect = el('select', { className: 'field-select', 'data-check-field': 'type' }, [
+    el('option', { value: 'https', textContent: 'HTTPS' }),
+    el('option', { value: 'stun', textContent: 'STUN (UDP)' }),
+    el('option', { value: 'tcp', textContent: 'TCP' }),
+    el('option', { value: 'wss', textContent: 'WSS' }),
+    el('option', { value: 'dns', textContent: 'DNS' })
+  ])
+
+  const idInput = el('input', {
+    className: 'field-input',
+    'data-check-field': 'id',
+    value: `check-${idx + 1}`
+  })
+
+  const targetInput = el('input', {
+    className: 'field-input',
+    'data-check-field': 'target',
+    placeholder: 'https://api.example.com/health'
+  })
+
+  const extraInput = el('input', {
+    className: 'field-input',
+    'data-check-field': 'extra',
+    placeholder: '3478 or TXT or 5000'
+  })
+
+  const row = el('div', { className: 'check-item' }, [
+    el('div', { className: 'check-item-head' }, [
+      el('span', { textContent: `CHECK #${idx + 1}` }),
+      removeBtn
+    ]),
+    el('div', { className: 'field-row' }, [
+      el('div', { className: 'field' }, [el('label', { textContent: 'Protocol' }), protocolSelect]),
+      el('div', { className: 'field' }, [el('label', { textContent: 'Check ID' }), idInput])
+    ]),
+    el('div', { className: 'field-row' }, [
+      el('div', { className: 'field' }, [el('label', { textContent: 'Target URL or Host' }), targetInput]),
+      el('div', { className: 'field' }, [el('label', { textContent: 'Port / Record / Timeout (ms)' }), extraInput])
+    ])
+  ])
+
+  removeBtn.addEventListener('click', () => {
     row.remove()
     onChange()
   })
@@ -164,7 +204,7 @@ function initPrBuilder () {
     if (customChecks.length > 0) manifest.checks = customChecks
 
     const json = JSON.stringify(manifest, null, 2)
-    previewPath.textContent = `MANIFEST // registry/${host}.json`
+    previewPath.textContent = `MANIFEST // targets/${host}.json`
     previewCode.textContent = json
 
     const hostValid = isValidHost(host)
@@ -174,7 +214,7 @@ function initPrBuilder () {
       urlValid = (parsed.protocol === 'https:' || parsed.protocol === 'http:') && isValidHost(parsed.hostname)
     } catch {}
 
-    const filename = `registry/${host}.json`
+    const filename = `targets/${host}.json`
     const message = `adds ${host}`
     submitLink.href = `${REPO_NEW_URL}?filename=${encodeURIComponent(filename)}&value=${encodeURIComponent(`${json}\n`)}&message=${encodeURIComponent(message)}`
 
@@ -183,12 +223,12 @@ function initPrBuilder () {
     } else if (!urlValid) {
       validationEl.textContent = 'VALIDATION: Target URL must start with https:// or http:// on a public host.'
     } else {
-      validationEl.textContent = `READY: Opens GitHub PR prefilled with registry/${host}.json`
+      validationEl.textContent = `READY: Opens GitHub PR prefilled with targets/${host}.json`
     }
   }
 
-  for (const el of [hostEl, urlEl, descEl, issuesEl, tagsEl]) {
-    el?.addEventListener('input', render)
+  for (const elNode of [hostEl, urlEl, descEl, issuesEl, tagsEl]) {
+    elNode?.addEventListener('input', render)
   }
   addCheckBtn?.addEventListener('click', () => {
     const count = checksList.querySelectorAll('.check-item').length
@@ -223,7 +263,7 @@ async function initLiveTelemetry () {
 
   try {
     const bucket = Math.floor(Date.now() / 60000)
-    const res = await fetch(`/api/telemetry.json?t=${bucket}`, {
+    const res = await fetch(`./api/telemetry.json?t=${bucket}`, {
       cache: 'no-cache',
       headers: { Accept: 'application/json' }
     })
@@ -273,6 +313,7 @@ async function initLiveTelemetry () {
       }
     }
 
+    const upCount = statuses.filter(s => s === 'up').length
     const anyDown = statuses.includes('down')
     const anyDegraded = statuses.includes('degraded')
     const allUnknown = statuses.length > 0 && statuses.every(s => s === 'unknown')
@@ -280,15 +321,19 @@ async function initLiveTelemetry () {
     const bannerText = anyDown
       ? 'SERVICE OUTAGE DETECTED'
       : (anyDegraded ? 'PARTIAL SYSTEM DEGRADATION' : (allUnknown ? 'AWAITING INITIAL TELEMETRY PROBE' : 'ALL SYSTEMS OPERATIONAL'))
+    const formattedTime = telemetry.updatedAt.replace('T', ' ').replace('.000Z', ' UTC')
 
     banner.dataset.state = bannerState
     banner.dataset.updatedAt = telemetry.updatedAt
     const bannerTextEl = banner.querySelector('[data-banner-text]')
     if (bannerTextEl) bannerTextEl.textContent = bannerText
     const lastProbeEl = banner.querySelector('[data-last-probe]')
-    if (lastProbeEl) {
-      lastProbeEl.textContent = `LAST PROBE: ${telemetry.updatedAt.replace('T', ' ').replace('.000Z', ' UTC')}`
-    }
+    if (lastProbeEl) lastProbeEl.textContent = `LAST PROBE: ${formattedTime}`
+
+    const statOpEl = document.querySelector('[data-stat-operational]')
+    if (statOpEl) statOpEl.textContent = `${upCount} / ${statuses.length}`
+    const statUpdEl = document.querySelector('[data-stat-updated]')
+    if (statUpdEl) statUpdEl.textContent = formattedTime
   } catch {}
 }
 

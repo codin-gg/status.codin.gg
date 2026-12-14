@@ -6,7 +6,7 @@ import { buildSite } from './build.js'
 import { DEFAULT_BASE_URL } from './feeds.js'
 import { hasStatusBacklink, probeManifest, runPool } from './probes.js'
 import { DEFAULT_LIVE_TELEMETRY_URL, loadPreviousTelemetry, saveTelemetry, updateTelemetry } from './telemetry.js'
-import { loadRegistry, validateManifest } from './validate.js'
+import { loadTargets, validateManifest } from './validate.js'
 
 const ROOT_DIR = path.resolve(import.meta.dirname, '..')
 const USER_AGENT = 'status.codin.gg/1.0 (+https://status.codin.gg)'
@@ -35,9 +35,9 @@ async function detectUrlBacklink (url, checks, fetchFn = globalThis.fetch) {
 }
 
 export async function runValidate (files = [], options = {}) {
-  const registryDir = options.registryDir || path.join(ROOT_DIR, 'registry')
+  const targetsDir = options.targetsDir || options.registryDir || path.join(ROOT_DIR, 'targets')
   if (files.length === 0) {
-    return loadRegistry(registryDir, options)
+    return loadTargets(targetsDir, options)
   }
   const manifests = []
   for (const file of files) {
@@ -58,7 +58,7 @@ export async function generatePrReport (files = [], options = {}) {
   ]
 
   if (targetFiles.length === 0) {
-    lines.push('No `registry/*.json` manifests modified in this Pull Request.')
+    lines.push('No `targets/*.json` manifests modified in this Pull Request.')
     return { ok: true, markdown: `${lines.join('\n')}\n` }
   }
 
@@ -122,11 +122,11 @@ export async function generatePrReport (files = [], options = {}) {
 }
 
 export async function runSync (options = {}) {
-  const registryDir = options.registryDir || path.join(ROOT_DIR, 'registry')
+  const targetsDir = options.targetsDir || options.registryDir || path.join(ROOT_DIR, 'targets')
   const telemetryPath = options.telemetryPath || path.join(ROOT_DIR, 'data', 'telemetry.json')
   const liveUrl = options.liveUrl !== undefined ? options.liveUrl : DEFAULT_LIVE_TELEMETRY_URL
 
-  const manifests = await loadRegistry(registryDir, options)
+  const manifests = await loadTargets(targetsDir, options)
   const prev = await loadPreviousTelemetry({
     liveUrl,
     localFallbackPath: telemetryPath,
@@ -157,10 +157,11 @@ export async function runCli (argv, options = {}) {
   }
 
   if (cmd === 'pr-report') {
+    const targetsDir = options.targetsDir || options.registryDir || path.join(ROOT_DIR, 'targets')
     const files = rest.length > 0
       ? rest
-      : (await loadRegistry(options.registryDir || path.join(ROOT_DIR, 'registry'), { resolveDns: false }))
-          .map(m => path.join(options.registryDir || path.join(ROOT_DIR, 'registry'), `${m.host}.json`))
+      : (await loadTargets(targetsDir, { resolveDns: false }))
+          .map(m => path.join(targetsDir, `${m.host}.json`))
     const { ok, markdown } = await generatePrReport(files, options)
     log(markdown.trimEnd())
     const reportPath = options.reportPath || process.env.PR_REPORT_PATH
