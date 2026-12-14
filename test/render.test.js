@@ -58,7 +58,12 @@ test('renderDashboardHtml renders operational banner, 90-day SVG bars, sparkline
   assert.match(html, /01 \/\/ HOSTNAME/)
   assert.match(html, /02 \/\/ URL &amp; DESCRIPTION/)
   assert.match(html, /03 \/\/ ISSUE TRACKER &amp; TAGS/)
-  assert.match(html, /github\.com\/codin-gg\/status\.codin\.gg\/new\/main\?filename=registry%2Fapi\.example\.com\.json/)
+  assert.match(html, /Content-Security-Policy/)
+  assert.match(html, /rel="icon" type="image\/svg\+xml" href="\/favicon\.svg"/)
+  assert.match(html, /rel="alternate icon" type="image\/png" sizes="32x32" href="\/favicon-32x32\.png"/)
+  assert.match(html, /property="og:title"/)
+  assert.equal(html.includes('style="'), false)
+  assert.match(html, /github\.com\/codin-gg\/status\.codin\.gg\/new\/main\?filename=targets%2Fapi\.example\.com\.json/)
   assert.ok(html.includes('[![status](https://status.codin.gg/badge/codin.gg.svg)](https://status.codin.gg/#codin.gg)'))
   assert.ok(html.includes('[![uptime](https://status.codin.gg/badge/codin.gg-spark.svg)](https://status.codin.gg/#codin.gg)'))
 

@@ -5,7 +5,7 @@ import {
   assertSafeHost,
   isBlockedIp,
   isValidHostname,
-  loadRegistry,
+  loadTargets,
   validateManifest,
   validateManifestSync
 } from '../src/validate.js'
@@ -92,7 +92,7 @@ test('validateManifest normalizes omitted checks and clamps timeouts <= 10000ms'
     url: 'https://finance.codin.gg',
     issues: 'https://github.com/codin-gg/finance.codin.gg/issues',
     tags: ['codin.gg', 'finance']
-  }, 'registry/finance.codin.gg.json', { lookup: publicLookup })
+  }, 'targets/finance.codin.gg.json', { lookup: publicLookup })
 
   assert.equal(minimal.host, 'finance.codin.gg')
   assert.equal(minimal.checks.length, 1)
@@ -151,9 +151,9 @@ test('validateManifestSync rejects invalid tags, >8 checks, SSRF URLs, and filen
   )
 })
 
-test('loadRegistry validates all seed manifests in registry/', async () => {
-  const registryDir = path.resolve(import.meta.dirname, '..', 'registry')
-  const manifests = await loadRegistry(registryDir, { lookup: publicLookup })
+test('loadTargets validates all seed manifests in targets/', async () => {
+  const targetsDir = path.resolve(import.meta.dirname, '..', 'targets')
+  const manifests = await loadTargets(targetsDir, { lookup: publicLookup })
   assert.deepEqual(
     manifests.map(m => m.host),
     ['codin.gg', 'finance.codin.gg', 'stun.codin.gg', 'turn.codin.gg']

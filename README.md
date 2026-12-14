@@ -6,24 +6,24 @@
 
 Git-governed, zero-dependency status registry, multi-protocol probe engine, `for-the-badge` SVG sparkline generator, and Atom incident syndicator hosted entirely on GitHub Pages.
 
-**Your monitor is a Pull Request.** Add a manifest to `registry/<hostname>.json`, review the automated CI probe & metadata report on the PR, and get 15-minute rolling telemetry, inline SVG charts, 28px README badges, and per-domain Atom feeds.
+**Your monitor is a Pull Request.** Add a manifest to `targets/<hostname>.json`, review the automated CI probe & metadata report on the PR, and get 15-minute rolling telemetry, inline SVG charts, 28px README badges, and per-domain Atom feeds.
 
 ---
 
 ## Architecture
 
 - **Zero runtime dependencies:** Pure ES2025 Node.js (`fetch`, `node:tls`, `node:net`, `node:dgram`, `node:dns/promises`, `node:test`, `node:assert`). Zero frameworks, zero charting libraries, zero external databases.
-- **Self-healing Pages persistence:** Every 15 minutes, the build fetches the current live telemetry snapshot directly from `https://status.codin.gg/api/telemetry.json` (with `actions/cache` as a secondary warm fallback), appends the latest probe tick, prunes expired windows, compiles `www/`, and deploys via `actions/deploy-pages`. Zero commits pollute `main`.
+- **Self-healing Pages persistence:** Every 15 minutes, the build fetches the current live telemetry snapshot directly from `https://status.codin.gg/api/telemetry.json` (with `actions/cache` as a secondary warm fallback), appends the latest probe tick, prunes expired windows, compiles `dist/`, and deploys via `actions/deploy-pages`. Zero commits pollute `main`.
 - **Jitter-proof rolling window:** Windowing is strictly UTC timestamp-based (`7 days` of raw 15-minute ticks for sparklines + `90 days` of daily uptime/p50/p95 buckets), staying well under 5 MB for 100+ monitored hosts (1 GB GitHub Pages limit).
 - **Dogfooded protocols:** Probes `codin.gg`, `finance.codin.gg`, `stun.codin.gg`, and `turn.codin.gg` across HTTPS, TLS expiry, TCP, WebSocket, DNS, and raw UDP RFC 5389 STUN binding requests.
 
 ---
 
-## Registry Manifest Schema (`registry/<hostname>.json`)
+## Target Manifest Schema (`targets/<hostname>.json`)
 
-One JSON file per hostname inside `registry/`. Minimal manifests use sensible HTTPS defaults; multi-capability hosts declare explicit protocol `checks`.
+One JSON file per hostname inside `targets/`. Minimal manifests use sensible HTTPS defaults; multi-capability hosts declare explicit protocol `checks`.
 
-### Minimal Manifest (`registry/finance.codin.gg.json`)
+### Minimal Manifest (`targets/finance.codin.gg.json`)
 
 ```json
 {
@@ -37,7 +37,7 @@ One JSON file per hostname inside `registry/`. Minimal manifests use sensible HT
 
 When `checks` is omitted, the engine runs a default `https` `GET` probe against `url` asserting HTTP `200..299`, TLS certificate validity >= `14` days, and response time <= `5000` ms.
 
-### Multi-Protocol Manifest (`registry/stun.codin.gg.json`)
+### Multi-Protocol Manifest (`targets/stun.codin.gg.json`)
 
 ```json
 {
@@ -81,7 +81,7 @@ When `checks` is omitted, the engine runs a default `https` `GET` probe against 
 
 ## Generated Feeds, Badges & Endpoints
 
-Every `registry/<hostname>.json` produces deterministic static assets on each build:
+Every `targets/<hostname>.json` produces deterministic static assets on each build:
 
 - **Permalink view:** `https://status.codin.gg/#<hostname>`
 - **Status badge (`for-the-badge` 28px spec):** `https://status.codin.gg/badge/<hostname>.svg`
@@ -106,7 +106,7 @@ During Pull Request checks, CI inspects the target site for `<link rel="status" 
 
 ## PR Governance & Automated Review Metadata
 
-Pull Requests modifying `registry/*.json` trigger `ci.yml`, which:
+Pull Requests modifying `targets/*.json` trigger `ci.yml`, which:
 1. Enforces `neostandard` code formatting and `node --test`.
 2. Validates manifest schema and SSRF safety (blocks `localhost`, raw IP literals, loopback, link-local, RFC1918 private IPv4, unique-local IPv6, and restricted ports).
 3. Executes a live probe against all declared `checks`.
@@ -120,7 +120,7 @@ Pull Requests modifying `registry/*.json` trigger `ci.yml`, which:
 ### Milestone 1 — Schema, SSRF Guard & Multi-Protocol Probes
 - [x] `src/validate.js`: Strict manifest validation + DNS-resolved SSRF IP range blocker.
 - [x] `src/probes.js`: Zero-dependency probes for `https`/`http` (including `node:tls` cert inspection), `stun` (UDP RFC 5389 20-byte binding request/response parser), `tcp` (plain + TLS), `wss`/`ws`, and `dns`, executed with bounded concurrency.
-- [x] Seed dogfood manifests in `registry/`: `codin.gg.json`, `finance.codin.gg.json`, `stun.codin.gg.json`, `turn.codin.gg.json`.
+- [x] Seed dogfood manifests in `targets/`: `codin.gg.json`, `finance.codin.gg.json`, `stun.codin.gg.json`, `turn.codin.gg.json`.
 - [x] `test/validate.test.js` & `test/probes.test.js`: Full unit + local ephemeral socket tests using `node:test` and `node:assert/strict`.
 
 ### Milestone 2 — Self-Healing Rolling Telemetry & State Transitions
@@ -134,15 +134,15 @@ Pull Requests modifying `registry/*.json` trigger `ci.yml`, which:
 
 ### Milestone 4 — Static Site Compiler & Interactive PR Manifest Builder
 - [x] Extract live visual branding tokens (colors, fonts, borders, spacing) via `curl` from `https://codin.gg` and `https://finance.codin.gg`.
-- [x] `src/build.js` + `web/`: Static HTML/CSS/JS build outputting `www/` with `CNAME` (`status.codin.gg`), pinned `*.codin.gg` core services, instant search/tag filtering, inline 90-day SVG uptime strips, 7-day latency sparklines, badge Markdown copy buttons, Atom links, and issue tracker links.
-- [x] Interactive **"Monitor via Pull Request"** builder form on the page: live-updates a validated `registry/<hostname>.json` preview, offers `COPY JSON`, and generates a 1-click `SUBMIT VIA PULL REQUEST ->` link pointing to `https://github.com/codin-gg/status.codin.gg/new/main?filename=registry/<hostname>.json&value=<encoded>&message=adds%20<hostname>`.
+- [x] `src/build.js` + `public/`: Static HTML/CSS/JS build outputting `dist/` with `CNAME` (`status.codin.gg`), pinned `*.codin.gg` core services, instant search/tag filtering, inline 90-day SVG uptime strips, 7-day latency sparklines, badge Markdown copy buttons, Atom links, and issue tracker links.
+- [x] Interactive **"Monitor via Pull Request"** builder form on the page: live-updates a validated `targets/<hostname>.json` preview, offers `COPY JSON`, and generates a 1-click `SUBMIT VIA PULL REQUEST ->` link pointing to `https://github.com/codin-gg/status.codin.gg/new/main?filename=targets/<hostname>.json&value=<encoded>&message=adds%20<hostname>`.
 
 ### Milestone 5 — GitHub Actions Workflows (`ci.yml`, `cron.yml`, `cd.yml`)
-- [x] `.github/workflows/ci.yml`: Lint, test, validate changed `registry/*.json` manifests, run live diagnostic probe + `<link rel="status">` discovery, and post/update a structured Markdown summary comment on the PR (plus `$GITHUB_STEP_SUMMARY`).
+- [x] `.github/workflows/ci.yml`: Lint, test, validate changed `targets/*.json` manifests, run live diagnostic probe + `<link rel="status">` discovery, and post/update a structured Markdown summary comment on the PR (plus `$GITHUB_STEP_SUMMARY`).
 - [x] `.github/workflows/cron.yml`: Scheduled every 15 minutes (`4,19,34,49 * * * *`) + `workflow_dispatch`.
-- [x] `.github/workflows/cd.yml`: Modelled on `finance.codin.gg`'s `workflow_run` pattern (`['ci', 'cron']` on `main`), restores warm fallback cache, fetches live `https://status.codin.gg/api/telemetry.json`, runs probes, saves cache, builds `www/`, and deploys via `actions/upload-pages-artifact` + `actions/deploy-pages`.
+- [x] `.github/workflows/cd.yml`: Modelled on `finance.codin.gg`'s `workflow_run` pattern (`['ci', 'cron']` on `main`), restores warm fallback cache, fetches live `https://status.codin.gg/api/telemetry.json`, runs probes, saves cache, builds `dist/`, and deploys via `actions/upload-pages-artifact` + `actions/deploy-pages`.
 
 ### Backlog (Future)
-- [ ] Scheduled maintenance windows inside `registry/<hostname>.json` to mute expected downtime transitions.
+- [ ] Scheduled maintenance windows inside `targets/<hostname>.json` to mute expected downtime transitions.
 - [ ] Optional DNS `TXT` (`_status.example.com`) ownership badge indicator alongside `<link rel="status">`.
 - [ ] TURN `ALLOCATE` unauthenticated `401` realm-challenge verification check for `turn.codin.gg`.
