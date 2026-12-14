@@ -1,9 +1,9 @@
 name: cron
 
 on:
-  workflow_dispatch:
-  schedule:
-    - cron: '4,19,34,49 * * * *'
+  workflow_dispatch: # cron: "*/15 * * * *"
+  # schedule:
+  #   - cron: '4,19,34,49 * * * *'
 
 permissions:
   contents: read
