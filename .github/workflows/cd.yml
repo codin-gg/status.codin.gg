@@ -1,9 +1,9 @@
 name: cd
 
 on:
-  workflow_dispatch:
+  workflow_dispatch: # cron: "*/15 * * * *"
   workflow_run:
-    workflows: ['ci', 'cron']
+    workflows: [ci]
     types: [completed]
     branches: [main]
 
