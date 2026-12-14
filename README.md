@@ -1,14 +1,11 @@
 # status.codin.gg
 
-[![CI](https://img.shields.io/github/actions/workflow/status/codin-gg/status.codin.gg/ci.yml?style=for-the-badge&colorB=44CC11)](https://github.com/codin-gg/status.codin.gg/actions/workflows/ci.yml) [![Dependencies](https://img.shields.io/badge/dependencies-0-blue.svg?style=for-the-badge&colorB=44CC11)](https://github.com/codin-gg/status.codin.gg/blob/main/package.json) [![Linter](https://img.shields.io/badge/coding%20style-neostandard-brightgreen.svg?style=for-the-badge)](https://github.com/neostandard/neostandard)
-
-[![node](https://img.shields.io/badge/node-22%2B-blue.svg?style=for-the-badge)](https://nodejs.org/docs) [![npm](https://img.shields.io/badge/npm-10%2B-blue.svg?style=for-the-badge)](https://docs.npmjs.com) [![license](https://img.shields.io/badge/license-MIT-blue.svg?style=for-the-badge&colorB=007EC6)](https://spdx.org/licenses/MIT)
+[![CI](https://img.shields.io/github/actions/workflow/status/codin-gg/status.codin.gg/ci.yml?style=flat-square&colorB=44CC11)](https://github.com/codin-gg/status.codin.gg/actions/workflows/ci.yml) [![Dependencies](https://img.shields.io/badge/dependencies-0-blue.svg?style=flat-square&colorB=44CC11)](https://github.com/codin-gg/status.codin.gg/blob/main/package.json) [![Linter](https://img.shields.io/badge/coding%20style-neostandard-brightgreen.svg?style=flat-square)](https://github.com/neostandard/neostandard)
+[![node](https://img.shields.io/badge/node-22%2B-blue.svg?style=flat-square)](https://nodejs.org/docs) [![npm](https://img.shields.io/badge/npm-10%2B-blue.svg?style=flat-square)](https://docs.npmjs.com) [![license](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square&colorB=007EC6)](https://spdx.org/licenses/MIT)
 
 Git-governed, zero-dependency status registry, multi-protocol probe engine, `for-the-badge` SVG sparkline generator, and Atom incident syndicator hosted entirely on GitHub Pages.
 
 **Your monitor is a Pull Request.** Add a manifest to `targets/<hostname>.json`, review the automated CI probe & metadata report on the PR, and get 15-minute rolling telemetry, inline SVG charts, 28px README badges, and per-domain Atom feeds.
-
----
 
 ## Architecture
 
@@ -16,8 +13,6 @@ Git-governed, zero-dependency status registry, multi-protocol probe engine, `for
 - **Self-healing Pages persistence:** Every 15 minutes, the build fetches the current live telemetry snapshot directly from `https://status.codin.gg/api/telemetry.json` (with `actions/cache` as a secondary warm fallback), appends the latest probe tick, prunes expired windows, compiles `dist/`, and deploys via `actions/deploy-pages`. Zero commits pollute `main`.
 - **Jitter-proof rolling window:** Windowing is strictly UTC timestamp-based (`7 days` of raw 15-minute ticks for sparklines + `90 days` of daily uptime/p50/p95 buckets), staying well under 5 MB for 100+ monitored hosts (1 GB GitHub Pages limit).
 - **Dogfooded protocols:** Probes `codin.gg`, `finance.codin.gg`, `stun.codin.gg`, and `turn.codin.gg` across HTTPS, TLS expiry, TCP, WebSocket, DNS, and raw UDP RFC 5389 STUN binding requests.
-
----
 
 ## Target Manifest Schema (`targets/<hostname>.json`)
 
@@ -77,7 +72,6 @@ When `checks` is omitted, the engine runs a default `https` `GET` probe against 
 | `wss` / `ws` | `WebSocket` | WebSocket `open` event fires | `url`, `send`, `expectMessage` (substring), `timeout` (ms, max `5000`) |
 | `dns` | `node:dns/promises` | Non-empty record set returned | `host`, `record` (`A` \| `AAAA` \| `CNAME` \| `TXT`), `expectValue` (substring) |
 
----
 
 ## Generated Feeds, Badges & Endpoints
 
@@ -102,7 +96,6 @@ Monitored websites can declare ownership and discoverability in their HTML `<hea
 
 During Pull Request checks, CI inspects the target site for `<link rel="status" href="https://status.codin.gg">` and includes the verification result in the automated PR review table.
 
----
 
 ## PR Governance & Automated Review Metadata
 
@@ -113,7 +106,6 @@ Pull Requests modifying `targets/*.json` trigger `ci.yml`, which:
 4. Inspects the target `url` for `<link rel="status" ...>`, TLS certificate issuer/expiry, DNS resolution, and response headers.
 5. Posts an automated **PR Diagnostic Report** comment summarizing every check result, latency, TLS expiry, and ownership signal so maintainers can review and merge in one click.
 
----
 
 ## Milestones & Backlog
 
