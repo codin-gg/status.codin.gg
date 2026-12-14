@@ -1,26 +1,56 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { generatePrReport, runCli } from '../src/cli.js'
 
 const publicLookup = async () => [{ address: '93.184.216.34', family: 4 }]
 
-test('generatePrReport renders Markdown diagnostic table, TLS info, and <link rel="status"> detection', async t => {
-  const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'status-cli-'))
-  t.after(() => rm(tmpDir, { recursive: true, force: true }))
+function createMemoryFs (initial = {}) {
+  const store = new Map(Object.entries(initial).map(([k, v]) => [path.resolve(k), v]))
+  return {
+    async mkdir () {},
+    async readdir (dir) {
+      const prefix = `${path.resolve(dir)}${path.sep}`
+      const names = new Set()
+      for (const key of store.keys()) {
+        if (key.startsWith(prefix)) names.add(key.slice(prefix.length).split(path.sep)[0])
+      }
+      return [...names]
+    },
+    async readFile (filePath, encoding) {
+      const key = path.resolve(filePath)
+      if (!store.has(key)) throw Object.assign(new Error(`ENOENT: ${filePath}`), { code: 'ENOENT' })
+      const val = store.get(key)
+      if (encoding === 'utf8') return typeof val === 'string' ? val : Buffer.from(val).toString('utf8')
+      return typeof val === 'string' ? Buffer.from(val, 'utf8') : Buffer.from(val)
+    },
+    async writeFile (filePath, content) {
+      store.set(path.resolve(filePath), content)
+    },
+    async copyFile (src, dest) {
+      const key = path.resolve(src)
+      if (!store.has(key)) throw Object.assign(new Error(`ENOENT: ${src}`), { code: 'ENOENT' })
+      store.set(path.resolve(dest), store.get(key))
+    }
+  }
+}
 
-  const manifestFile = path.join(tmpDir, 'demo.codin.gg.json')
-  await writeFile(manifestFile, JSON.stringify({
-    name: 'demo.codin.gg',
-    description: 'Demo endpoint',
-    url: 'https://demo.codin.gg',
-    issues: 'https://github.com/codin-gg/demo/issues',
-    tags: ['codin.gg', 'demo']
-  }), 'utf8')
+test('generatePrReport renders Markdown diagnostic table, TLS info, and <link rel="status"> detection', async () => {
+  const manifestFile = '/virtual/targets/demo.codin.gg.json'
+  const badFile = '/virtual/targets/localhost.json'
+  const fs = createMemoryFs({
+    [manifestFile]: JSON.stringify({
+      name: 'demo.codin.gg',
+      description: 'Demo endpoint',
+      url: 'https://demo.codin.gg',
+      issues: 'https://github.com/codin-gg/demo/issues',
+      tags: ['codin.gg', 'demo']
+    }),
+    [badFile]: JSON.stringify({ name: 'bad', description: 'bad', url: 'http://localhost' })
+  })
 
   const okReport = await generatePrReport([manifestFile], {
+    fs,
     lookup: publicLookup,
     fetch: async () => new Response('<html><head><link rel="status" href="https://status.codin.gg"></head><body>ok</body></html>', {
       status: 200,
@@ -35,36 +65,36 @@ test('generatePrReport renders Markdown diagnostic table, TLS info, and <link re
   assert.match(okReport.markdown, /81d \(Let's Encrypt\)/)
   assert.match(okReport.markdown, /\*\*PASS\*\*/)
 
-  const badFile = path.join(tmpDir, 'localhost.json')
-  await writeFile(badFile, JSON.stringify({ name: 'bad', description: 'bad', url: 'http://localhost' }), 'utf8')
-  const badReport = await generatePrReport([badFile], { lookup: publicLookup })
+  const badReport = await generatePrReport([badFile], { fs, lookup: publicLookup })
   assert.equal(badReport.ok, false)
   assert.match(badReport.markdown, /Schema \/ SSRF Validation Failed/)
 })
 
-test('runCli executes validate, pr-report with PR_REPORT_PATH, sync, and build end-to-end', async t => {
-  const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'status-cli-e2e-'))
-  t.after(() => rm(tmpDir, { recursive: true, force: true }))
-
-  const targetsDir = path.join(tmpDir, 'targets')
-  const outDir = path.join(tmpDir, 'dist')
-  const telemetryPath = path.join(tmpDir, 'data', 'telemetry.json')
-  const reportPath = path.join(tmpDir, 'report.md')
-  await writeFile(path.join(tmpDir, 'dummy'), '')
-
-  const { mkdir } = await import('node:fs/promises')
-  await mkdir(targetsDir, { recursive: true })
+test('runCli executes validate, pr-report with PR_REPORT_PATH, sync, and build end-to-end in memory', async () => {
+  const targetsDir = '/virtual/targets'
+  const publicDir = '/virtual/public'
+  const outDir = '/virtual/dist'
+  const telemetryPath = '/virtual/data/telemetry.json'
+  const reportPath = '/virtual/report.md'
   const manifestPath = path.join(targetsDir, 'app.codin.gg.json')
-  await writeFile(manifestPath, JSON.stringify({
-    name: 'app.codin.gg',
-    description: 'App service',
-    url: 'https://app.codin.gg',
-    tags: ['codin.gg']
-  }), 'utf8')
+
+  const fs = createMemoryFs({
+    [manifestPath]: JSON.stringify({
+      name: 'app.codin.gg',
+      description: 'App service',
+      url: 'https://app.codin.gg',
+      tags: ['codin.gg']
+    }),
+    '/virtual/public/CNAME': 'status.codin.gg\n',
+    '/virtual/public/style.css': 'body {}',
+    '/virtual/public/app.js': ''
+  })
 
   const logs = []
   const mockOpts = {
+    fs,
     targetsDir,
+    publicDir,
     telemetryPath,
     outDir,
     reportPath,
@@ -78,14 +108,14 @@ test('runCli executes validate, pr-report with PR_REPORT_PATH, sync, and build e
 
   assert.equal(await runCli(['validate'], mockOpts), 0)
   assert.equal(await runCli(['pr-report', manifestPath], mockOpts), 0)
-  const writtenReport = await readFile(reportPath, 'utf8')
+  const writtenReport = await fs.readFile(reportPath, 'utf8')
   assert.match(writtenReport, /app\.codin\.gg/)
 
   assert.equal(await runCli(['sync'], mockOpts), 0)
-  const savedTelemetry = JSON.parse(await readFile(telemetryPath, 'utf8'))
+  const savedTelemetry = JSON.parse(await fs.readFile(telemetryPath, 'utf8'))
   assert.equal(savedTelemetry.hosts['app.codin.gg'].status, 'up')
 
   assert.equal(await runCli(['build'], mockOpts), 0)
-  const indexHtml = await readFile(path.join(outDir, 'index.html'), 'utf8')
+  const indexHtml = await fs.readFile(path.join(outDir, 'index.html'), 'utf8')
   assert.match(indexHtml, /app\.codin\.gg/)
 })

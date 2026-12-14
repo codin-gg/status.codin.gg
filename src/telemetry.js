@@ -161,10 +161,12 @@ export function mergeTelemetryStates (liveState, localState) {
   }
 }
 
-async function readLocalTelemetry (filePath) {
+const defaultFs = { mkdir, readFile, writeFile }
+
+async function readLocalTelemetry (filePath, fsImpl = defaultFs) {
   if (!filePath) return null
   try {
-    const parsed = JSON.parse(await readFile(filePath, 'utf8'))
+    const parsed = JSON.parse(await fsImpl.readFile(filePath, 'utf8'))
     return isValidTelemetry(parsed) ? parsed : null
   } catch {
     return null
@@ -175,7 +177,8 @@ export async function loadPreviousTelemetry ({
   liveUrl = DEFAULT_LIVE_TELEMETRY_URL,
   localFallbackPath = null,
   fetch: fetchFn = globalThis.fetch,
-  nowMs = Date.now()
+  nowMs = Date.now(),
+  fs: fsImpl = defaultFs
 } = {}) {
   let liveState = null
   if (liveUrl && typeof fetchFn === 'function') {
@@ -198,7 +201,7 @@ export async function loadPreviousTelemetry ({
     } catch {}
   }
 
-  const localState = await readLocalTelemetry(localFallbackPath)
+  const localState = await readLocalTelemetry(localFallbackPath, fsImpl)
   if (liveState && localState) {
     return mergeTelemetryStates(liveState, localState)
   }
@@ -377,7 +380,7 @@ export function updateTelemetry (prevState, probeRuns, nowMs = Date.now()) {
   }
 }
 
-export async function saveTelemetry (filePath, telemetry) {
-  await mkdir(path.dirname(filePath), { recursive: true })
-  await writeFile(filePath, `${JSON.stringify(telemetry)}\n`, 'utf8')
+export async function saveTelemetry (filePath, telemetry, fsImpl = defaultFs) {
+  await fsImpl.mkdir(path.dirname(filePath), { recursive: true })
+  await fsImpl.writeFile(filePath, `${JSON.stringify(telemetry)}\n`, 'utf8')
 }

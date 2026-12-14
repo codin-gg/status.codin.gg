@@ -7,19 +7,20 @@ import { createEmptyTelemetry } from './telemetry.js'
 import { loadTargets } from './validate.js'
 
 const ROOT_DIR = path.resolve(import.meta.dirname, '..')
+const defaultFs = { copyFile, mkdir, readFile, writeFile }
 
-async function loadTelemetrySnapshot (telemetryPath) {
+async function loadTelemetrySnapshot (telemetryPath, fsImpl = defaultFs) {
   if (!telemetryPath) return createEmptyTelemetry()
   try {
-    return JSON.parse(await readFile(telemetryPath, 'utf8'))
+    return JSON.parse(await fsImpl.readFile(telemetryPath, 'utf8'))
   } catch {
     return createEmptyTelemetry()
   }
 }
 
-async function copyOptionalAsset (src, dest) {
+async function copyOptionalAsset (src, dest, fsImpl = defaultFs) {
   try {
-    await copyFile(src, dest)
+    await fsImpl.copyFile(src, dest)
   } catch (err) {
     if (err?.code !== 'ENOENT') throw err
   }
@@ -30,22 +31,25 @@ export async function buildSite ({
   registryDir,
   publicDir,
   webDir,
+  manifests: inlineManifests = null,
   telemetryPath = path.join(ROOT_DIR, 'data', 'telemetry.json'),
   telemetry: inlineTelemetry = null,
   outDir = path.join(ROOT_DIR, 'dist'),
   cname = null,
   baseUrl = DEFAULT_BASE_URL,
-  resolveDns = false
+  resolveDns = false,
+  fs: fsImpl
 } = {}) {
+  const io = fsImpl ?? defaultFs
   const resolvedTargetsDir = targetsDir || registryDir || path.join(ROOT_DIR, 'targets')
   const resolvedPublicDir = publicDir || webDir || path.join(ROOT_DIR, 'public')
-  const manifests = await loadTargets(resolvedTargetsDir, { resolveDns })
-  const telemetry = inlineTelemetry || await loadTelemetrySnapshot(telemetryPath)
+  const manifests = inlineManifests || await loadTargets(resolvedTargetsDir, { resolveDns, ...(fsImpl ? { fs: fsImpl } : {}) })
+  const telemetry = inlineTelemetry || await loadTelemetrySnapshot(telemetryPath, io)
 
   let cnameValue = cname ? `${cname.trim()}\n` : 'status.codin.gg\n'
   if (!cname) {
     try {
-      const publicCname = (await readFile(path.join(resolvedPublicDir, 'CNAME'), 'utf8')).trim()
+      const publicCname = (await io.readFile(path.join(resolvedPublicDir, 'CNAME'), 'utf8')).trim()
       if (publicCname) cnameValue = `${publicCname}\n`
     } catch {}
   }
@@ -54,21 +58,21 @@ export async function buildSite ({
   const feedDir = path.join(outDir, 'feed')
   const apiDir = path.join(outDir, 'api')
   await Promise.all([
-    mkdir(badgeDir, { recursive: true }),
-    mkdir(feedDir, { recursive: true }),
-    mkdir(apiDir, { recursive: true })
+    io.mkdir(badgeDir, { recursive: true }),
+    io.mkdir(feedDir, { recursive: true }),
+    io.mkdir(apiDir, { recursive: true })
   ])
 
   await Promise.all([
-    writeFile(path.join(outDir, '.nojekyll'), '', 'utf8'),
-    writeFile(path.join(outDir, 'CNAME'), cnameValue, 'utf8'),
-    copyFile(path.join(resolvedPublicDir, 'style.css'), path.join(outDir, 'style.css')),
-    copyFile(path.join(resolvedPublicDir, 'app.js'), path.join(outDir, 'app.js')),
-    copyOptionalAsset(path.join(resolvedPublicDir, 'favicon.svg'), path.join(outDir, 'favicon.svg')),
-    copyOptionalAsset(path.join(resolvedPublicDir, 'favicon-32x32.png'), path.join(outDir, 'favicon-32x32.png')),
-    writeFile(path.join(outDir, 'index.html'), renderDashboardHtml(manifests, telemetry, { baseUrl }), 'utf8'),
-    writeFile(path.join(feedDir, 'all.xml'), renderGlobalFeed(manifests, telemetry, baseUrl), 'utf8'),
-    writeFile(path.join(apiDir, 'telemetry.json'), `${JSON.stringify(telemetry)}\n`, 'utf8')
+    io.writeFile(path.join(outDir, '.nojekyll'), '', 'utf8'),
+    io.writeFile(path.join(outDir, 'CNAME'), cnameValue, 'utf8'),
+    io.copyFile(path.join(resolvedPublicDir, 'style.css'), path.join(outDir, 'style.css')),
+    io.copyFile(path.join(resolvedPublicDir, 'app.js'), path.join(outDir, 'app.js')),
+    copyOptionalAsset(path.join(resolvedPublicDir, 'favicon.svg'), path.join(outDir, 'favicon.svg'), io),
+    copyOptionalAsset(path.join(resolvedPublicDir, 'favicon-32x32.png'), path.join(outDir, 'favicon-32x32.png'), io),
+    io.writeFile(path.join(outDir, 'index.html'), renderDashboardHtml(manifests, telemetry, { baseUrl }), 'utf8'),
+    io.writeFile(path.join(feedDir, 'all.xml'), renderGlobalFeed(manifests, telemetry, baseUrl), 'utf8'),
+    io.writeFile(path.join(apiDir, 'telemetry.json'), `${JSON.stringify(telemetry)}\n`, 'utf8')
   ])
 
   const counts = { up: 0, degraded: 0, down: 0, unknown: 0 }
@@ -123,10 +127,10 @@ export async function buildSite ({
     })
 
     await Promise.all([
-      writeFile(path.join(badgeDir, `${manifest.host}.svg`), badgeSvg, 'utf8'),
-      writeFile(path.join(badgeDir, `${manifest.host}-spark.svg`), sparkSvg, 'utf8'),
-      writeFile(path.join(feedDir, `${manifest.host}.xml`), feedXml, 'utf8'),
-      writeFile(path.join(apiDir, `${manifest.host}.json`), `${JSON.stringify(hostApi, null, 2)}\n`, 'utf8')
+      io.writeFile(path.join(badgeDir, `${manifest.host}.svg`), badgeSvg, 'utf8'),
+      io.writeFile(path.join(badgeDir, `${manifest.host}-spark.svg`), sparkSvg, 'utf8'),
+      io.writeFile(path.join(feedDir, `${manifest.host}.xml`), feedXml, 'utf8'),
+      io.writeFile(path.join(apiDir, `${manifest.host}.json`), `${JSON.stringify(hostApi, null, 2)}\n`, 'utf8')
     ])
   }
 
@@ -136,7 +140,7 @@ export async function buildSite ({
     counts,
     hosts: indexHosts
   }
-  await writeFile(path.join(apiDir, 'index.json'), `${JSON.stringify(indexJson, null, 2)}\n`, 'utf8')
+  await io.writeFile(path.join(apiDir, 'index.json'), `${JSON.stringify(indexJson, null, 2)}\n`, 'utf8')
 
   return { outDir, totalHosts: manifests.length, counts }
 }

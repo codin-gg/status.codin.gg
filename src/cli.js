@@ -10,6 +10,7 @@ import { loadTargets, validateManifest } from './validate.js'
 
 const ROOT_DIR = path.resolve(import.meta.dirname, '..')
 const USER_AGENT = 'status.codin.gg/1.0 (+https://status.codin.gg)'
+const defaultFs = { readFile, writeFile }
 
 async function detectUrlBacklink (url, checks, fetchFn = globalThis.fetch) {
   if (checks.some(c => c.linkStatusFound)) return true
@@ -35,6 +36,7 @@ async function detectUrlBacklink (url, checks, fetchFn = globalThis.fetch) {
 }
 
 export async function runValidate (files = [], options = {}) {
+  const fsImpl = options.fs ?? defaultFs
   const targetsDir = options.targetsDir || options.registryDir || path.join(ROOT_DIR, 'targets')
   if (files.length === 0) {
     return loadTargets(targetsDir, options)
@@ -42,13 +44,14 @@ export async function runValidate (files = [], options = {}) {
   const manifests = []
   for (const file of files) {
     const abs = path.resolve(file)
-    const raw = JSON.parse(await readFile(abs, 'utf8'))
+    const raw = JSON.parse(await fsImpl.readFile(abs, 'utf8'))
     manifests.push(await validateManifest(raw, abs, options))
   }
   return manifests
 }
 
 export async function generatePrReport (files = [], options = {}) {
+  const fsImpl = options.fs ?? defaultFs
   const baseUrl = options.baseUrl || DEFAULT_BASE_URL
   const targetFiles = files.filter(f => f.endsWith('.json'))
   const lines = [
@@ -68,7 +71,7 @@ export async function generatePrReport (files = [], options = {}) {
     const baseName = path.basename(abs)
     let manifest
     try {
-      const raw = JSON.parse(await readFile(abs, 'utf8'))
+      const raw = JSON.parse(await fsImpl.readFile(abs, 'utf8'))
       manifest = await validateManifest(raw, baseName, options)
     } catch (err) {
       overallOk = false
@@ -131,7 +134,8 @@ export async function runSync (options = {}) {
     liveUrl,
     localFallbackPath: telemetryPath,
     fetch: options.fetch,
-    nowMs: options.nowMs
+    nowMs: options.nowMs,
+    ...(options.fs ? { fs: options.fs } : {})
   })
   const probeRuns = await runPool(
     manifests.map(manifest => async () => ({
@@ -141,12 +145,13 @@ export async function runSync (options = {}) {
     options.concurrency ?? 8
   )
   const next = updateTelemetry(prev, probeRuns, options.nowMs)
-  await saveTelemetry(telemetryPath, next)
+  await saveTelemetry(telemetryPath, next, options.fs)
   return next
 }
 
 export async function runCli (argv, options = {}) {
   const [cmd, ...rest] = argv
+  const fsImpl = options.fs ?? defaultFs
   const log = options.log || console.log
   const logErr = options.error || console.error
 
@@ -160,12 +165,12 @@ export async function runCli (argv, options = {}) {
     const targetsDir = options.targetsDir || options.registryDir || path.join(ROOT_DIR, 'targets')
     const files = rest.length > 0
       ? rest
-      : (await loadTargets(targetsDir, { resolveDns: false }))
+      : (await loadTargets(targetsDir, { resolveDns: false, ...(options.fs ? { fs: options.fs } : {}) }))
           .map(m => path.join(targetsDir, `${m.host}.json`))
     const { ok, markdown } = await generatePrReport(files, options)
     log(markdown.trimEnd())
     const reportPath = options.reportPath || process.env.PR_REPORT_PATH
-    if (reportPath) await writeFile(reportPath, markdown, 'utf8')
+    if (reportPath) await fsImpl.writeFile(reportPath, markdown, 'utf8')
     return ok ? 0 : 1
   }
 

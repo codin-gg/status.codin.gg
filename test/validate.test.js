@@ -151,11 +151,37 @@ test('validateManifestSync rejects invalid tags, >8 checks, SSRF URLs, and filen
   )
 })
 
-test('loadTargets validates all seed manifests in targets/', async () => {
-  const targetsDir = path.resolve(import.meta.dirname, '..', 'targets')
-  const manifests = await loadTargets(targetsDir, { lookup: publicLookup })
+test('loadTargets filters .json files, sorts deterministically, and validates manifests in memory', async () => {
+  const virtualFiles = new Map([
+    ['turn.example.com.json', JSON.stringify({
+      name: 'turn.example.com',
+      description: 'TURN relay',
+      url: 'https://turn.example.com',
+      checks: [{ id: 'stun-udp', type: 'stun', host: 'turn.example.com', port: 3478 }]
+    })],
+    ['README.md', '# ignored non-json file'],
+    ['.DS_Store', 'ignored'],
+    ['api.example.com.json', JSON.stringify({
+      name: 'api.example.com',
+      description: 'Core API',
+      url: 'https://api.example.com'
+    })]
+  ])
+
+  const memFs = {
+    readdir: async () => [...virtualFiles.keys()],
+    readFile: async filePath => {
+      const name = path.basename(filePath)
+      if (!virtualFiles.has(name)) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
+      return virtualFiles.get(name)
+    }
+  }
+
+  const manifests = await loadTargets('/virtual/targets', { fs: memFs, lookup: publicLookup })
   assert.deepEqual(
     manifests.map(m => m.host),
-    ['codin.gg', 'finance.codin.gg', 'stun.codin.gg', 'turn.codin.gg']
+    ['api.example.com', 'turn.example.com']
   )
+  assert.equal(manifests[0].checks[0].type, 'https')
+  assert.equal(manifests[1].checks[0].type, 'stun')
 })

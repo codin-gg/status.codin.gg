@@ -1,27 +1,39 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import os from 'node:os'
-import path from 'node:path'
 import test from 'node:test'
 import {
   computeUptimePct,
   createEmptyTelemetry,
   loadPreviousTelemetry,
   percentile,
+  saveTelemetry,
   updateTelemetry
 } from '../src/telemetry.js'
 
 const manifestA = { host: 'codin.gg', name: 'codin.gg' }
 const manifestB = { host: 'finance.codin.gg', name: 'finance.codin.gg' }
 
-test('loadPreviousTelemetry handles 404 bootstrap, network failure, and newer fallback merge', async t => {
-  const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'status-telemetry-'))
-  t.after(() => rm(tmpDir, { recursive: true, force: true }))
-  const fallbackPath = path.join(tmpDir, 'telemetry.json')
+function createTelemetryFs (initial = new Map()) {
+  const store = new Map(initial)
+  return {
+    mkdir: async () => {},
+    readFile: async filePath => {
+      if (!store.has(filePath)) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
+      return store.get(filePath)
+    },
+    writeFile: async (filePath, content) => {
+      store.set(filePath, content)
+    }
+  }
+}
+
+test('loadPreviousTelemetry handles 404 bootstrap, network failure, and newer fallback merge', async () => {
+  const fallbackPath = '/virtual/data/telemetry.json'
+  const fs = createTelemetryFs()
 
   const empty = await loadPreviousTelemetry({
     liveUrl: 'https://status.codin.gg/api/telemetry.json',
     localFallbackPath: fallbackPath,
+    fs,
     fetch: async () => new Response('Not Found', { status: 404 })
   })
   assert.deepEqual(empty, createEmptyTelemetry())
@@ -31,11 +43,12 @@ test('loadPreviousTelemetry handles 404 bootstrap, network failure, and newer fa
     updatedAt: '2026-12-12T12:15:00.000Z',
     hosts: { 'codin.gg': { status: 'up', ticks: [], days: [], incidents: [] } }
   }
-  await writeFile(fallbackPath, JSON.stringify(cached), 'utf8')
+  await saveTelemetry(fallbackPath, cached, fs)
 
   const fromFallback = await loadPreviousTelemetry({
     liveUrl: 'https://status.codin.gg/api/telemetry.json',
     localFallbackPath: fallbackPath,
+    fs,
     fetch: async () => { throw new Error('ECONNREFUSED') }
   })
   assert.equal(fromFallback.updatedAt, '2026-12-12T12:15:00.000Z')
@@ -43,6 +56,7 @@ test('loadPreviousTelemetry handles 404 bootstrap, network failure, and newer fa
   const fromNewerFallback = await loadPreviousTelemetry({
     liveUrl: 'https://status.codin.gg/api/telemetry.json',
     localFallbackPath: fallbackPath,
+    fs,
     fetch: async () => new Response(JSON.stringify({
       version: 1,
       updatedAt: '2026-12-12T12:00:00.000Z',
@@ -52,10 +66,9 @@ test('loadPreviousTelemetry handles 404 bootstrap, network failure, and newer fa
   assert.equal(fromNewerFallback.updatedAt, '2026-12-12T12:15:00.000Z')
 })
 
-test('loadPreviousTelemetry sends cache-busting query/headers and preserves newer local ticks over stale CDN response', async t => {
-  const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'status-telemetry-cdn-'))
-  t.after(() => rm(tmpDir, { recursive: true, force: true }))
-  const fallbackPath = path.join(tmpDir, 'telemetry.json')
+test('loadPreviousTelemetry sends cache-busting query/headers and preserves newer local ticks over stale CDN response', async () => {
+  const fallbackPath = '/virtual/data/telemetry.json'
+  const fs = createTelemetryFs()
 
   const t1 = Math.floor(Date.parse('2026-12-13T11:45:00.000Z') / 1000)
   const t2 = Math.floor(Date.parse('2026-12-13T12:00:00.000Z') / 1000)
@@ -128,13 +141,14 @@ test('loadPreviousTelemetry sends cache-busting query/headers and preserves newe
       }
     }
   }
-  await writeFile(fallbackPath, JSON.stringify(fresherLocalCache), 'utf8')
+  await saveTelemetry(fallbackPath, fresherLocalCache, fs)
 
   let capturedUrl = null
   let capturedInit = null
   const merged = await loadPreviousTelemetry({
     liveUrl: 'https://status.codin.gg/api/telemetry.json',
     localFallbackPath: fallbackPath,
+    fs,
     nowMs: fetchNowMs,
     fetch: async (url, init) => {
       capturedUrl = url
@@ -183,10 +197,11 @@ test('loadPreviousTelemetry sends cache-busting query/headers and preserves newe
       }
     }
   }
-  await writeFile(fallbackPath, JSON.stringify(skewLocal), 'utf8')
+  await saveTelemetry(fallbackPath, skewLocal, fs)
   const mergedOnTickSkew = await loadPreviousTelemetry({
     liveUrl: 'https://status.codin.gg/api/telemetry.json',
     localFallbackPath: fallbackPath,
+    fs,
     fetch: async () => new Response(JSON.stringify(staleCdnPayload), { status: 200 })
   })
   assert.equal(mergedOnTickSkew.updatedAt, '2026-12-13T12:15:00.000Z')

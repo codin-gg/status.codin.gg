@@ -256,12 +256,15 @@ export async function validateManifest (manifest, filename, options = {}) {
   return normalized
 }
 
+const defaultFs = { readdir, readFile }
+
 export async function loadTargets (targetsDir, options = {}) {
-  const entries = await readdir(targetsDir)
+  const fsImpl = options.fs ?? defaultFs
+  const entries = await fsImpl.readdir(targetsDir)
   const files = entries.filter(f => f.endsWith('.json')).sort()
   const manifests = []
   for (const file of files) {
-    const raw = JSON.parse(await readFile(path.join(targetsDir, file), 'utf8'))
+    const raw = JSON.parse(await fsImpl.readFile(path.join(targetsDir, file), 'utf8'))
     manifests.push(await validateManifest(raw, file, options))
   }
   return manifests
