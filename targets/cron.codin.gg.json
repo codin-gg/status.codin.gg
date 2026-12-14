@@ -1,0 +1,32 @@
+{
+  "name": "cron.codin.gg",
+  "description": "Stateless Git-governed workflow_dispatch cron scheduler and lateness telemetry registry for GitHub Actions",
+  "url": "https://cron.codin.gg",
+  "issues": "https://github.com/codin-gg/cron.codin.gg/issues",
+  "tags": [
+    "codin.gg",
+    "web",
+    "api"
+  ],
+  "checks": [
+    {
+      "id": "https-landing",
+      "type": "https",
+      "url": "https://cron.codin.gg",
+      "method": "GET",
+      "expectStatus": 200,
+      "minTlsDays": 14,
+      "timeout": 5000
+    },
+    {
+      "id": "https-state",
+      "type": "https",
+      "url": "https://cron.codin.gg/api/v1/state.json",
+      "method": "GET",
+      "expectStatus": 200,
+      "expectBody": "\"schemaVersion\"",
+      "minTlsDays": 14,
+      "timeout": 5000
+    }
+  ]
+}
